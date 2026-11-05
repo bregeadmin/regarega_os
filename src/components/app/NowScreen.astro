@@ -39,7 +39,12 @@ const T = isRu
       city: 'батуми',
       cityAria: 'город: батуми',
       trip: 'твоя поездка',
-      more: 'ещё рядом <em>сейчас</em>',
+      more: 'что открыто <em>сейчас</em>',
+      moreNear: 'рядом с тобой <em>сейчас</em>',
+      nearBtn: 'показать, что рядом со мной',
+      nearWait: 'ищем, что рядом…',
+      nearOff: 'геолокация выключена — включи её для rega rega в настройках айфона',
+      nearFar: 'ты сейчас не в батуми — показываем, что открыто',
       news: 'новости',
       newsKick: 'скоро в городе',
       catsKick: 'категории · откроются на карте',
@@ -55,7 +60,12 @@ const T = isRu
       city: 'batumi',
       cityAria: 'city: batumi',
       trip: 'your trip',
-      more: 'more nearby <em>now</em>',
+      more: 'open <em>now</em>',
+      moreNear: 'near you <em>now</em>',
+      nearBtn: 'show what’s near me',
+      nearWait: 'finding what’s near…',
+      nearOff: 'location is off — turn it on for rega rega in iPhone settings',
+      nearFar: 'you’re not in batumi right now — showing what’s open',
       news: 'news',
       newsKick: 'coming up in town',
       catsKick: 'categories · open on the map',
@@ -187,7 +197,9 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
     <section class="now-more" id="nowMore" hidden>
       <div class="now-sec">
         <span class="now-kick" id="nowOpenN"></span>
-        <h2 class="now-display now-sec__h" set:html={T.more} />
+        <h2 class="now-display now-sec__h" id="nowMoreH" set:html={T.more} />
+        <button class="now-near" id="nowNear" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0" /><path d="M12 2l0 2" /><path d="M12 20l0 2" /><path d="M20 12l2 0" /><path d="M2 12l2 0" /></svg><span>{T.nearBtn}</span></button>
+        <p class="now-near-note" id="nowNearNote" hidden></p>
       </div>
       <div class="now-plist" id="nowList"></div>
     </section>
@@ -261,7 +273,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
 
   <script is:inline src="/app-hours.js?v=1"></script>
   <CityPicker lang={lang} places={CP_PLACES} photo={CP_PHOTO} />
-  <script is:inline define:vars={{ PLACES: PICK_DATA, CATS: CAT_STYLE, LANG: lang, BASE }}>
+  <script is:inline define:vars={{ PLACES: PICK_DATA, CATS: CAT_STYLE, LANG: lang, BASE, NEAR: { more: T.more, moreNear: T.moreNear, wait: T.nearWait, off: T.nearOff, far: T.nearFar, btn: T.nearBtn } }}>
     (function () {
       var RU = LANG === 'ru';
       // moment of the day (Batumi time) → which guide tags fit it + the hero's «why this» pill
@@ -374,7 +386,9 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       // detailed cards: photo large on the left, stamp, name, «until 23:00 · 7 min walk», one line why
       var list = $('nowList');
       var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
-      more.forEach(function (x) {
+      var renderList = function (items) {
+        list.textContent = '';
+        items.forEach(function (x) {
         var a = el('a', 'now-pc'); a.href = BASE + '/app/place/' + x.p.s;
         var th = el('span', 'now-pc__th');
         var img = document.createElement('img'); img.src = x.p.q; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
@@ -394,7 +408,9 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
         if (x.p.w) tx.appendChild(el('span', 'now-pc__say', x.p.w));
         a.appendChild(th); a.appendChild(tx);
         list.appendChild(a);
-      });
+        });
+      };
+      renderList(more);
       if (list.children.length) {
         var n = openCount, a10 = n % 10, a100 = n % 100;
         $('nowOpenN').textContent = !n ? ''
@@ -409,20 +425,39 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
           .sort(function (x, y) { return (x.k == null ? 1e9 : x.k) - (y.k == null ? 1e9 : y.k); })
           .forEach(function (x) { list.appendChild(x.c); });
       };
-      if (origin) { fillWalks(); sortByWalk(); }
-      // no trip: if the guest already allowed location, measure from where they are (never prompts)
-      else if (navigator.permissions && navigator.permissions.query && navigator.geolocation) {
-        try {
-          navigator.permissions.query({ name: 'geolocation' }).then(function (ps) {
-            if (ps.state !== 'granted') return;
-            navigator.geolocation.getCurrentPosition(function (pos) {
-              origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-              // not in Batumi (city centre further than ~25 km on foot) — minutes would be noise
-              if (minsTo(41.6508, 41.6357) > 300) { origin = null; return; }
-              fillWalks(); // minutes only — no reorder after paint
-            }, function () {}, { maximumAge: 600000, timeout: 8000 });
-          }).catch(function () {});
-        } catch (e) {}
+      var setHead = function (near) { $('nowMoreH').innerHTML = near ? NEAR.moreNear : NEAR.more; };
+      var note = function (t) { var n = $('nowNearNote'); n.textContent = t || ''; n.hidden = !t; };
+      // where the guest is → the 6 nearest places open now (not the moment's pick re-sorted)
+      var useHere = function (pos) {
+        origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        // not in Batumi (city centre further than ~25 km on foot) — minutes would be noise
+        if (minsTo(41.6508, 41.6357) > 300) { origin = null; note(NEAR.far); $('nowNear').hidden = true; return; }
+        try { localStorage.setItem('rr_geo', '1'); } catch (e) {}
+        var cand = scored.filter(function (x) { return x.o !== false && x !== hero; })
+          .map(function (x) { return { x: x, k: minsTo(x.p.la, x.p.lo) }; })
+          .filter(function (y) { return y.k != null; })
+          .sort(function (a, b) { return (b.x.o ? 1 : 0) - (a.x.o ? 1 : 0) || a.k - b.k; });
+        // open ones first, nearest first; then fill with nearest of unknown hours
+        renderList(cand.slice(0, 6).map(function (y) { return y.x; }));
+        fillWalks(); setHead(true); note(''); $('nowNear').hidden = true;
+        if (window.rrSaves && window.rrSaves.paint) window.rrSaves.paint();
+      };
+      var askHere = function (quiet) {
+        if (!navigator.geolocation) { if (!quiet) note(NEAR.off); return; }
+        if (!quiet) note(NEAR.wait);
+        navigator.geolocation.getCurrentPosition(useHere, function () {
+          try { localStorage.removeItem('rr_geo'); } catch (e) {}
+          if (!quiet) note(NEAR.off);
+          $('nowNear').hidden = false;
+        }, { maximumAge: 300000, timeout: 10000, enableHighAccuracy: false });
+      };
+      if (origin) { fillWalks(); sortByWalk(); setHead(true); }
+      else {
+        setHead(false);
+        var remembered = false; try { remembered = localStorage.getItem('rr_geo') === '1'; } catch (e) {}
+        // the guest already said yes once → measure again quietly; otherwise offer the button (asks only on tap)
+        if (remembered) askHere(true); else { $('nowNear').hidden = false; }
+        $('nowNear').addEventListener('click', function () { askHere(false); });
       }
 
       // news: upcoming events only, soonest first, at most 6

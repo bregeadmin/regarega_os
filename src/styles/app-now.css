@@ -375,3 +375,10 @@ html.has-trip .now-trip{
 .now-ct--fill .now-ct__bdg{ background:rgba(255,255,255,.2); }
 .now-ct--line .now-ct__bdg{ background:var(--sunk); color:var(--ink-2); }
 .now-ct--line.is-soon .now-ct__ic{ color:var(--c); }
+
+/* «show what's near me» — asks for location only on tap */
+.now-near{ display:inline-flex; align-items:center; gap:8px; margin-top:12px; height:40px; padding:0 16px 0 13px; border:1px solid var(--line); border-radius:var(--r-pill); background:var(--surface); color:var(--ink); font:600 14px/1 var(--font); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.now-near svg{ width:17px; height:17px; flex:none; }
+.now-near:active{ transform:scale(.97); }
+.now-near[hidden]{ display:none; }
+.now-near-note{ margin:10px 0 0; color:var(--ink-2); font-size:13.5px; line-height:1.4; }
