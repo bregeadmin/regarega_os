@@ -430,9 +430,6 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       // where the guest is → the 6 nearest places open now (not the moment's pick re-sorted)
       var useHere = function (pos) {
         origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        // not in Batumi (city centre further than ~25 km on foot) — minutes would be noise
-        if (minsTo(41.6508, 41.6357) > 300) { origin = null; note(NEAR.far); $('nowNear').hidden = true; return; }
-        try { localStorage.setItem('rr_geo', '1'); } catch (e) {}
         var cand = scored.filter(function (x) { return x.o !== false && x !== hero; })
           .map(function (x) { return { x: x, k: minsTo(x.p.la, x.p.lo) }; })
           .filter(function (y) { return y.k != null; })
@@ -442,23 +439,36 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
         fillWalks(); setHead(true); note(''); $('nowNear').hidden = true;
         if (window.rrSaves && window.rrSaves.paint) window.rrSaves.paint();
       };
-      var askHere = function (quiet) {
+      // one rule for the whole app: once location is allowed anywhere (here or on the map), the list
+      // is «near you» from where the guest stands; the trip's flat is only the fallback
+      var flat = origin;
+      if (flat) { fillWalks(); sortByWalk(); setHead(true); } else setHead(false);
+      var liveFar = function () { origin = flat; if (flat) { fillWalks(); setHead(true); } };
+      var tryLive = function (quiet) {
         if (!navigator.geolocation) { if (!quiet) note(NEAR.off); return; }
         if (!quiet) note(NEAR.wait);
-        navigator.geolocation.getCurrentPosition(useHere, function () {
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          var here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          try { localStorage.setItem('rr_geo', '1'); } catch (e) {}
+          origin = here;
+          if (minsTo(41.6508, 41.6357) > 300) { liveFar(); if (!flat) note(NEAR.far); $('nowNear').hidden = true; return; }
+          useHere(pos);
+        }, function () {
           try { localStorage.removeItem('rr_geo'); } catch (e) {}
           if (!quiet) note(NEAR.off);
           $('nowNear').hidden = false;
         }, { maximumAge: 300000, timeout: 10000, enableHighAccuracy: false });
       };
-      if (origin) { fillWalks(); sortByWalk(); setHead(true); }
-      else {
-        setHead(false);
-        var remembered = false; try { remembered = localStorage.getItem('rr_geo') === '1'; } catch (e) {}
-        // the guest already said yes once → measure again quietly; otherwise offer the button (asks only on tap)
-        if (remembered) askHere(true); else { $('nowNear').hidden = false; }
-        $('nowNear').addEventListener('click', function () { askHere(false); });
-      }
+      var remembered = false; try { remembered = localStorage.getItem('rr_geo') === '1'; } catch (e) {}
+      $('nowNear').addEventListener('click', function () { tryLive(false); });
+      if (remembered) tryLive(true);
+      else if (navigator.permissions && navigator.permissions.query) {
+        try {
+          navigator.permissions.query({ name: 'geolocation' }).then(function (ps) {
+            if (ps.state === 'granted') tryLive(true); else $('nowNear').hidden = false;
+          }).catch(function () { $('nowNear').hidden = false; });
+        } catch (e) { $('nowNear').hidden = false; }
+      } else $('nowNear').hidden = false;
 
       // news: upcoming events only, soonest first, at most 6
       var today = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);

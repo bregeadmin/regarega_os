@@ -607,6 +607,7 @@
     clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('is-on'); }, 2200);
   }
   function placeMe(pos, pan) {
+    try { localStorage.setItem('rr_geo', '1'); } catch (e) {} // the home list uses the same consent
     me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     if (overlay) overlay.draw();
     if (farFromBatumi(me)) { if (pan) toast(L.far); return; }
