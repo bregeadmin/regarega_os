@@ -22,6 +22,7 @@ import TabBar from '../TabBar.astro';
 import FirstRun from './FirstRun.astro';
 import CityPicker from './CityPicker.astro';
 import { supabase } from '../../lib/supabase';
+import { REGA_PICKS } from '../../lib/regaPicks';
 import { GUIDE_CATS, WORLDS, catWorld, catIcon, catLabel, catColor, catStyle } from '../../lib/guideCats';
 import { thumb } from '../../lib/thumb';
 import { placePhoto, placeWhy } from '../../lib/placeLine';
@@ -104,6 +105,7 @@ const PICK_DATA = withPhoto.map((p) => ({
   w: whyOf(p),
   la: p.lat,
   lo: p.lng,
+  r: REGA_PICKS.includes(p.slug), // «выбор rega»
 }));
 // category stamp vars + world colour for the client — from guideCats.ts, never duplicated
 const CAT_STYLE = Object.fromEntries(Object.keys(GUIDE_CATS).map((k) => [k, { c: catColor(k), s: catStyle(k) }]));
@@ -272,7 +274,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
   <TabBar lang={lang} />
 
   <script is:inline src="/app-hours.js?v=1"></script>
-  <script is:inline src="/app-pick.js?v=1"></script>
+  <script is:inline src="/app-pick.js?v=2"></script>
   <CityPicker lang={lang} places={CP_PLACES} photo={CP_PHOTO} />
   <script is:inline define:vars={{ PLACES: PICK_DATA, CATS: CAT_STYLE, LANG: lang, BASE, NEAR: { more: T.more, moreNear: T.moreNear, wait: T.nearWait, off: T.nearOff, far: T.nearFar, btn: T.nearBtn } }}>
     (function () {

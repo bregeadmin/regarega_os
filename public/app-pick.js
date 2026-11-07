@@ -7,14 +7,12 @@
      distance from where the guest is (or the flat)       +3 at the door → 0 at ~21 min, −2 past 40 min
      the guest's taste («мой батуми» saves)               +1 per saved place with the same tag (max 2),
                                                           +0.5 per saved place of the same category (max 1)
-     «выбор rega» (tag "rega-pick" on the place)          +1.5
+     «выбор rega» (p.r — src/lib/regaPicks.ts)              +1.5
      open now / hours unknown                             0 / −1.5 (closed places are left out)
      shown as the main pick in the last 3 days            −2.5 (yesterday) … −1 (3 days ago)
      a small daily shuffle so equal places take turns     +0…0.4
    The «why» line names the strongest personal reason (near, taste, our pick), else the moment. */
 (function () {
-  var REGA_PICK = 'rega-pick';
-
   function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967295; }
 
   function rank(I) {
@@ -45,7 +43,7 @@
       s += taste;
       if (taste >= 1 && !savedSlugs[p.s]) why.push({ w: taste, k: 'taste' });
       if (savedSlugs[p.s]) why.push({ w: 0.9, k: 'saved' });
-      if ((p.t || []).indexOf(REGA_PICK) >= 0) { s += 1.5; why.push({ w: 1.5, k: 'ours' }); }
+      if (p.r) { s += 1.5; why.push({ w: 1.5, k: 'ours' }); }
       var ago = seen[p.s];
       if (ago != null && ago >= 1 && ago <= 3) s -= 3.5 - ago;
       s += hash(p.s + ':' + I.day + ':' + I.momentIndex) * 0.4;
@@ -81,5 +79,5 @@
     return out;
   }
 
-  window.rrPick = { rank: rank, reason: reason, remember: remember, seenAgo: seenAgo, TAG: REGA_PICK };
+  window.rrPick = { rank: rank, reason: reason, remember: remember, seenAgo: seenAgo };
 })();
