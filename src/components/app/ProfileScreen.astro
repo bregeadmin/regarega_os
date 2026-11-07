@@ -193,7 +193,7 @@ const chev = `<svg class="pf-row__chevron" viewBox="0 0 24 24" fill="none" strok
       }
       // this phone's trip/concierge state — cleared on sign-out and delete so the next account starts clean
       function clearLocal() {
-        try { ['rr_trip', 'rr_trip_token', 'rr_claimed', 'rr_cc', 'rr_uid', 'rr_chat_lang', 'rr_chat_unread'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+        try { ['rr_trip', 'rr_trip_token', 'rr_claimed', 'rr_cc', 'rr_uid', 'rr_chat_lang', 'rr_chat_unread', 'rr_taste'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
         if (window.rrSaves) window.rrSaves.forget(); // the account's saves leave with it (a phone-only list stays)
       }
       function renderTrips(list) {
