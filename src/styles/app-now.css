@@ -382,3 +382,13 @@ html.has-trip .now-trip{
 .now-near:active{ transform:scale(.97); }
 .now-near[hidden]{ display:none; }
 .now-near-note{ margin:10px 0 0; color:var(--ink-2); font-size:13.5px; line-height:1.4; }
+
+/* top cards: up to 5, swipe sideways; the next card peeks so the swipe is obvious */
+.now-heroes{ display:flex; gap:10px; margin-top:20px; padding:0 16px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scroll-padding:0 16px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.now-heroes::-webkit-scrollbar{ display:none; }
+.now-heroes > .now-hero{ flex:0 0 calc(100% - 40px); margin:0; scroll-snap-align:start; }
+.now-heroes.is-single > .now-hero{ flex-basis:100%; }
+.now-dots{ display:flex; justify-content:center; gap:6px; margin-top:12px; min-height:6px; }
+.now-dots i{ width:6px; height:6px; border-radius:50%; background:var(--ink); opacity:.18; transition:opacity .2s var(--ease-out), width .2s var(--ease-out); }
+.now-dots i.on{ opacity:.7; width:16px; border-radius:3px; }
+@media (prefers-reduced-motion: reduce){ .now-dots i{ transition:none; } }

@@ -22,7 +22,6 @@ import TabBar from '../TabBar.astro';
 import FirstRun from './FirstRun.astro';
 import CityPicker from './CityPicker.astro';
 import { supabase } from '../../lib/supabase';
-import { REGA_PICKS } from '../../lib/regaPicks';
 import { GUIDE_CATS, WORLDS, catWorld, catIcon, catLabel, catColor, catStyle } from '../../lib/guideCats';
 import { thumb } from '../../lib/thumb';
 import { placePhoto, placeWhy } from '../../lib/placeLine';
@@ -105,7 +104,6 @@ const PICK_DATA = withPhoto.map((p) => ({
   w: whyOf(p),
   la: p.lat,
   lo: p.lng,
-  r: REGA_PICKS.includes(p.slug), // «выбор rega»
 }));
 // category stamp vars + world colour for the client — from guideCats.ts, never duplicated
 const CAT_STYLE = Object.fromEntries(Object.keys(GUIDE_CATS).map((k) => [k, { c: catColor(k), s: catStyle(k) }]));
@@ -182,6 +180,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       <svg class="now-trip__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICO.chev} />
     </a>
 
+    <div class="now-heroes" id="nowHeroes">
     <a class="now-hero" id="nowHero" href={`${BASE}/app/guide`}>
       <img class="now-hero__img" id="nowHeroImg" alt="" onload="this.classList.add('is-loaded')" />
       <button class="rr-punch" id="nowHeroPunch" type="button" data-k="place" data-c="batumi" hidden></button>
@@ -195,6 +194,8 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
         <p class="now-hero__say" id="nowWhy"></p>
       </div>
     </a>
+    </div>
+    <div class="now-dots" id="nowDots" aria-hidden="true"></div>
 
     <section class="now-more" id="nowMore" hidden>
       <div class="now-sec">
@@ -274,7 +275,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
   <TabBar lang={lang} />
 
   <script is:inline src="/app-hours.js?v=1"></script>
-  <script is:inline src="/app-pick.js?v=2"></script>
+  <script is:inline src="/app-pick.js?v=3"></script>
   <CityPicker lang={lang} places={CP_PLACES} photo={CP_PHOTO} />
   <script is:inline define:vars={{ PLACES: PICK_DATA, CATS: CAT_STYLE, LANG: lang, BASE, NEAR: { more: T.more, moreNear: T.moreNear, wait: T.nearWait, off: T.nearOff, far: T.nearFar, btn: T.nearBtn } }}>
     (function () {
@@ -351,14 +352,17 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
         return out;
       };
       // the main pick = the highest score (public/app-pick.js): moment, distance, taste, our pick, freshness
+      // top: up to 5 swipeable cards (nearest first when location is known), then «ещё рядом»
+      var TOPS = 5, tops = [];
       var hero = null, heroRank = null, more = [], fromFlat = !!origin, heroCat = null;
       var pick = function () {
         var R = window.rrPick
           ? window.rrPick.rank({ rows: scored, moment: m, momentIndex: mIdx, day: day, minsTo: origin ? minsTo : null, saved: savedPlaces(), seen: window.rrPick.seenAgo(day) })
           : { list: scored.filter(function (x) { return x.o !== false; }).map(function (x) { return { x: x }; }) };
-        heroRank = R.list[0] || null;
+        tops = R.list.slice(0, TOPS);
+        heroRank = tops[0] || null;
         hero = heroRank ? heroRank.x : null;
-        more = R.list.slice(1, 7).map(function (y) { return y.x; });
+        more = R.list.slice(TOPS, TOPS + 6).map(function (y) { return y.x; });
         if (hero && window.rrPick) window.rrPick.remember(hero.p.s, day);
       };
       pick();
@@ -375,27 +379,53 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       var em = document.createElement('em'); em.textContent = words[1]; h1.appendChild(em);
       if (heroCat) { h1.style.setProperty('--accent-c', heroCat.c); $('nowMore').style.setProperty('--accent-c', heroCat.c); }
 
-      if (hero) {
-        $('nowHero').href = BASE + '/app/place/' + hero.p.s;
-        var hp = $('nowHeroPunch'); hp.dataset.s = hero.p.s; hp.dataset.n = hero.p.n; hp.hidden = false;
-        $('nowHeroImg').src = hero.p.p;
-        var nm = $('nowName');
-        nm.textContent = hero.p.n; nm.classList.remove('is-long', 'is-xlong');
+      var row = $('nowHeroes'), tpl = $('nowHero'), dots = $('nowDots');
+      var paintCard = function (card, r) {
+        var x = r.x, cc = catOf(x.p.k), q = function (sel) { return card.querySelector(sel); };
+        card.href = BASE + '/app/place/' + x.p.s;
+        var pb = q('.rr-punch'); pb.dataset.s = x.p.s; pb.dataset.n = x.p.n; pb.hidden = false;
+        q('.now-hero__img').src = x.p.p;
+        var nm = q('.now-hero__name');
+        nm.textContent = x.p.n; nm.classList.remove('is-long', 'is-xlong');
         // long names step down so they stay on two lines at most
-        var len = String(hero.p.n).length;
+        var len = String(x.p.n).length;
         if (len > 18) nm.classList.add('is-xlong'); else if (len > 11) nm.classList.add('is-long');
-        if (hero.p.w) $('nowWhy').textContent = (RU ? '«' : '“') + hero.p.w + (RU ? '»' : '”');
-        if (heroCat) $('nowHeroTag').setAttribute('style', heroCat.s);
-        $('nowHeroCat').textContent = hero.p.c;
-        // the pill says WHY this place: near you, your taste, our pick — else the moment
-        $('nowPick').textContent = window.rrPick ? window.rrPick.reason(heroRank, m, RU, fromFlat) : (RU ? m.ru : m.en);
-        $('nowHeroTags').hidden = false;
-        var st = statusText(hero.o);
-        if (st) { $('nowStatus').textContent = st; $('nowOpen').hidden = false; }
-        $('nowWalk').dataset.la = hero.p.la; $('nowWalk').dataset.lo = hero.p.lo;
-      }
+        q('.now-hero__say').textContent = x.p.w ? (RU ? '«' : '“') + x.p.w + (RU ? '»' : '”') : '';
+        var tg = q('.now-tag'); if (cc) tg.setAttribute('style', cc.s); else tg.removeAttribute('style');
+        tg.querySelector('span').textContent = x.p.c;
+        // the pill says WHY: near you, your taste — else the moment
+        q('.now-hero__pick').textContent = window.rrPick ? window.rrPick.reason(r, m, RU, fromFlat) : (RU ? m.ru : m.en);
+        q('.now-hero__tags').hidden = false;
+        var st = statusText(x.o), op = q('.rr-open');
+        op.hidden = !st; op.querySelector('span').textContent = st || '';
+        var wk = q('.now-walk'); wk.dataset.la = x.p.la; wk.dataset.lo = x.p.lo; wk.textContent = ''; wk.hidden = true;
+      };
+      [].slice.call(row.querySelectorAll('.now-hero:not(#nowHero)')).forEach(function (c) { c.remove(); });
+      dots.textContent = '';
+      tops.forEach(function (r, i) {
+        var card = tpl;
+        if (i) {
+          card = tpl.cloneNode(true);
+          card.removeAttribute('id');
+          [].slice.call(card.querySelectorAll('[id]')).forEach(function (e) { e.removeAttribute('id'); });
+          // the save mark repaints itself (app-saves.js watches marks without a label)
+          var pb = card.querySelector('.rr-punch'); pb.removeAttribute('aria-label'); pb.removeAttribute('aria-pressed'); pb.classList.remove('is-on');
+          row.appendChild(card);
+        }
+        paintCard(card, r);
+        if (tops.length > 1) dots.appendChild(document.createElement('i'));
+      });
+      row.classList.toggle('is-single', tops.length < 2);
+      row.scrollLeft = 0;
+      if (dots.firstChild) dots.firstChild.className = 'on';
       };
       paintHero();
+      $('nowHeroes').addEventListener('scroll', function () {
+        var r = this, cards = r.querySelectorAll('.now-hero'), d = $('nowDots').children;
+        if (!cards.length || !d.length) return;
+        var i = Math.round(r.scrollLeft / (cards[0].offsetWidth + 10));
+        for (var k = 0; k < d.length; k++) d[k].className = k === i ? 'on' : '';
+      }, { passive: true });
 
       // detailed cards: photo large on the left, stamp, name, «until 23:00 · 7 min walk», one line why
       var list = $('nowList');
@@ -444,15 +474,9 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       // where the guest is → the 6 nearest places open now (not the moment's pick re-sorted)
       var useHere = function (pos) {
         origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        fromFlat = false; pick(); paintHero();
-        var cand = scored.filter(function (x) { return x.o !== false && x !== hero; })
-          .map(function (x) { return { x: x, k: minsTo(x.p.la, x.p.lo) }; })
-          .filter(function (y) { return y.k != null; })
-          .sort(function (a, b) { return (b.x.o ? 1 : 0) - (a.x.o ? 1 : 0) || a.k - b.k; });
-        // open ones first, nearest first; then fill with nearest of unknown hours
-        renderList(cand.slice(0, 6).map(function (y) { return y.x; }));
+        // the whole ranking switches to «nearest first» — top cards and the list below
+        fromFlat = false; pick(); paintHero(); renderList(more);
         fillWalks(); setHead(true); note(''); $('nowNear').hidden = true;
-        if (window.rrSaves && window.rrSaves.paint) window.rrSaves.paint();
       };
       // one rule for the whole app: once location is allowed anywhere (here or on the map), the list
       // is «near you» from where the guest stands; the trip's flat is only the fallback
