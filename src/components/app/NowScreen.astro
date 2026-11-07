@@ -272,6 +272,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
   <TabBar lang={lang} />
 
   <script is:inline src="/app-hours.js?v=1"></script>
+  <script is:inline src="/app-pick.js?v=1"></script>
   <CityPicker lang={lang} places={CP_PLACES} photo={CP_PHOTO} />
   <script is:inline define:vars={{ PLACES: PICK_DATA, CATS: CAT_STYLE, LANG: lang, BASE, NEAR: { more: T.more, moreNear: T.moreNear, wait: T.nearWait, off: T.nearOff, far: T.nearFar, btn: T.nearBtn } }}>
     (function () {
@@ -330,31 +331,39 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       }
 
       var m = MOMENTS.filter(function (x) { return hour >= x.from && hour < x.to; })[0];
-      var fits = function (p) { return p.t.some(function (t) { return m.tags.indexOf(t) >= 0; }); };
+      var mIdx = MOMENTS.indexOf(m);
       var scored = PLACES.map(function (p) { return { p: p, o: openNow(p.h) }; });
-      // best: fits the moment and is open; then fits with unknown hours; then anything open
-      var pool = scored.filter(function (x) { return fits(x.p) && x.o; });
-      if (pool.length < 3) pool = pool.concat(scored.filter(function (x) { return fits(x.p) && x.o === null; }));
-      if (pool.length < 3) pool = pool.concat(scored.filter(function (x) { return !fits(x.p) && x.o && pool.indexOf(x) < 0; }));
-      if (!pool.length) pool = scored;
-      // staying somewhere: keep the pick within a walk of the door when there's enough choice
-      if (origin) {
-        var near = pool.filter(function (x) { var mn = minsTo(x.p.la, x.p.lo); return mn != null && mn <= 15; });
-        if (near.length >= 3) pool = near;
-      }
-
-      // rotate daily so the pick changes but stays stable within a day + moment
       var day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
-      var start = pool.length ? (day + MOMENTS.indexOf(m)) % pool.length : 0;
-      var ordered = pool.slice(start).concat(pool.slice(0, start));
-      var hero = ordered[0];
-      var heroCat = hero && catOf(hero.p.k);
-      // «ещё рядом сейчас»: the rest of the pick, topped up with other places open now — 6 at most
-      var more = ordered.slice(1);
-      scored.forEach(function (x) { if (x.o && x !== hero && more.indexOf(x) < 0) more.push(x); });
-      more = more.slice(0, 6);
+      // places the guest saved to «мой батуми» — their taste for the points
+      var savedPlaces = function () {
+        var out = [];
+        try {
+          // app-saves.js loads deferred — before it runs, read its local copy directly
+          var list = window.rrSaves ? window.rrSaves.list('batumi') : JSON.parse(localStorage.getItem('rr_saves') || '[]');
+          list.forEach(function (sv) {
+            if (sv.k !== 'place') return;
+            var p = PLACES.filter(function (q) { return q.s === sv.s; })[0];
+            if (p) out.push(p);
+          });
+        } catch (e) {}
+        return out;
+      };
+      // the main pick = the highest score (public/app-pick.js): moment, distance, taste, our pick, freshness
+      var hero = null, heroRank = null, more = [], fromFlat = !!origin, heroCat = null;
+      var pick = function () {
+        var R = window.rrPick
+          ? window.rrPick.rank({ rows: scored, moment: m, momentIndex: mIdx, day: day, minsTo: origin ? minsTo : null, saved: savedPlaces(), seen: window.rrPick.seenAgo(day) })
+          : { list: scored.filter(function (x) { return x.o !== false; }).map(function (x) { return { x: x }; }) };
+        heroRank = R.list[0] || null;
+        hero = heroRank ? heroRank.x : null;
+        more = R.list.slice(1, 7).map(function (y) { return y.x; });
+        if (hero && window.rrPick) window.rrPick.remember(hero.p.s, day);
+      };
+      pick();
       var openCount = scored.filter(function (x) { return x.o; }).length;
 
+      var paintHero = function () {
+      heroCat = hero && catOf(hero.p.k);
       // greeting — two lines, the second in italic, coloured like the hero's world (ink if none)
       var hl = HELLO.filter(function (x) { return hour >= x.from && hour < x.to; })[0];
       var words = RU ? hl.ru : hl.en;
@@ -369,19 +378,22 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
         var hp = $('nowHeroPunch'); hp.dataset.s = hero.p.s; hp.dataset.n = hero.p.n; hp.hidden = false;
         $('nowHeroImg').src = hero.p.p;
         var nm = $('nowName');
-        nm.textContent = hero.p.n;
+        nm.textContent = hero.p.n; nm.classList.remove('is-long', 'is-xlong');
         // long names step down so they stay on two lines at most
         var len = String(hero.p.n).length;
         if (len > 18) nm.classList.add('is-xlong'); else if (len > 11) nm.classList.add('is-long');
         if (hero.p.w) $('nowWhy').textContent = (RU ? '«' : '“') + hero.p.w + (RU ? '»' : '”');
         if (heroCat) $('nowHeroTag').setAttribute('style', heroCat.s);
         $('nowHeroCat').textContent = hero.p.c;
-        $('nowPick').textContent = RU ? m.ru : m.en;
+        // the pill says WHY this place: near you, your taste, our pick — else the moment
+        $('nowPick').textContent = window.rrPick ? window.rrPick.reason(heroRank, m, RU, fromFlat) : (RU ? m.ru : m.en);
         $('nowHeroTags').hidden = false;
         var st = statusText(hero.o);
         if (st) { $('nowStatus').textContent = st; $('nowOpen').hidden = false; }
         $('nowWalk').dataset.la = hero.p.la; $('nowWalk').dataset.lo = hero.p.lo;
       }
+      };
+      paintHero();
 
       // detailed cards: photo large on the left, stamp, name, «until 23:00 · 7 min walk», one line why
       var list = $('nowList');
@@ -430,6 +442,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       // where the guest is → the 6 nearest places open now (not the moment's pick re-sorted)
       var useHere = function (pos) {
         origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        fromFlat = false; pick(); paintHero();
         var cand = scored.filter(function (x) { return x.o !== false && x !== hero; })
           .map(function (x) { return { x: x, k: minsTo(x.p.la, x.p.lo) }; })
           .filter(function (y) { return y.k != null; })
