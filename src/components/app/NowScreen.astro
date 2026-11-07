@@ -22,6 +22,7 @@ import TabBar from '../TabBar.astro';
 import FirstRun from './FirstRun.astro';
 import CityPicker from './CityPicker.astro';
 import { supabase } from '../../lib/supabase';
+import PLACE_TASTE from '../../data/placeTaste.json';
 import { GUIDE_CATS, WORLDS, catWorld, catIcon, catLabel, catColor, catStyle } from '../../lib/guideCats';
 import { thumb } from '../../lib/thumb';
 import { placePhoto, placeWhy } from '../../lib/placeLine';
@@ -104,6 +105,7 @@ const PICK_DATA = withPhoto.map((p) => ({
   w: whyOf(p),
   la: p.lat,
   lo: p.lng,
+  g: (PLACE_TASTE as Record<string, string[]>)[p.slug] || [], // taste labels («мои вкусы»)
 }));
 // category stamp vars + world colour for the client — from guideCats.ts, never duplicated
 const CAT_STYLE = Object.fromEntries(Object.keys(GUIDE_CATS).map((k) => [k, { c: catColor(k), s: catStyle(k) }]));
@@ -275,7 +277,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
   <TabBar lang={lang} />
 
   <script is:inline src="/app-hours.js?v=1"></script>
-  <script is:inline src="/app-pick.js?v=3"></script>
+  <script is:inline src="/app-pick.js?v=4"></script>
   <CityPicker lang={lang} places={CP_PLACES} photo={CP_PHOTO} />
   <script is:inline define:vars={{ PLACES: PICK_DATA, CATS: CAT_STYLE, LANG: lang, BASE, NEAR: { more: T.more, moreNear: T.moreNear, wait: T.nearWait, off: T.nearOff, far: T.nearFar, btn: T.nearBtn } }}>
     (function () {
@@ -357,7 +359,7 @@ const CP_PHOTO = 'https://qkzinjawtumhjbezlyog.supabase.co/storage/v1/object/pub
       var hero = null, heroRank = null, more = [], fromFlat = !!origin, heroCat = null;
       var pick = function () {
         var R = window.rrPick
-          ? window.rrPick.rank({ rows: scored, moment: m, momentIndex: mIdx, day: day, minsTo: origin ? minsTo : null, saved: savedPlaces(), seen: window.rrPick.seenAgo(day) })
+          ? window.rrPick.rank({ rows: scored, moment: m, momentIndex: mIdx, day: day, minsTo: origin ? minsTo : null, saved: savedPlaces(), likes: window.rrTaste ? window.rrTaste.likes() : [], seen: window.rrPick.seenAgo(day) })
           : { list: scored.filter(function (x) { return x.o !== false; }).map(function (x) { return { x: x }; }) };
         tops = R.list.slice(0, TOPS);
         heroRank = tops[0] || null;

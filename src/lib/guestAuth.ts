@@ -89,6 +89,11 @@ const rrAuth = {
     set(k: string, s: string, c: string, on: boolean) { return rrAuth.saves.call('set_save', { p_kind: k, p_slug: s, p_city: c, p_on: on }); },
     merge(items: unknown[]) { return rrAuth.saves.call('merge_saves', { p_items: items }); },
   },
+  // «мои вкусы» (migration 092): what the guest picked on «что тебе по душе?». Same contract.
+  taste: {
+    get() { return rrAuth.saves.call('my_taste'); },
+    set(likes: string[]) { return rrAuth.saves.call('set_taste', { p_likes: likes }); },
+  },
   // Переписка с хозяином (migration 089 + Edge Function `chat`). Same contract as `saves`:
   // { ok, data } | { ok:false, missing } — missing = not in the database yet.
   chat: {

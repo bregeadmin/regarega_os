@@ -34,6 +34,7 @@ const {
   <script is:inline>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>
   <TripFlag />
   <!-- «мой батуми»: save marks on cards + sync (bump ?v= on change) -->
+  <script is:inline src="/app-taste.js?v=1"></script>
   <script is:inline src="/app-saves.js?v=1" defer></script>
 </head>
 <body class="app-full">
