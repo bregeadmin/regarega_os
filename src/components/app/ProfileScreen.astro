@@ -6,8 +6,8 @@
 // guest whose host sent a link — and a working language switch. Two modes, picked
 // client-side from window.rrAuth: signed out (the screen above + primary "sign in" →
 // app/login?next=profile) and signed in (name/email/phone + inline edit, "my trips" from
-// my_trips(), sign out, two-tap delete account). Taste, cities and notifications come back
-// once they actually exist — no placeholder data.
+// my_trips(), sign out, two-tap delete account). Cities and notifications come back
+// once they actually exist; «мои вкусы» opens the taste picker in edit mode — no placeholder data.
 import AppFull from '../../layouts/AppFull.astro';
 import '../../styles/app-shell.css';
 import '../../styles/app-profile.css';
@@ -23,7 +23,7 @@ const OTHER = isRu ? '/georgia/batumi/app/profile' : '/ru/georgia/batumi/app/pro
 const T = isRu
   ? {
       title: 'профиль — rega rega', desc: 'твой профиль rega rega — поездки и настройки.',
-      h: 'профиль', msgs: 'сообщения', msgsHint: 'переписка с хозяевами', my: 'мой батуми', myEmpty: 'сохраняй места кружком в углу карточки', guest: 'гость', trip: 'моя поездка', haveBooking: 'у меня есть бронь', settings: 'настройки', lang: 'язык',
+      h: 'профиль', msgs: 'сообщения', msgsHint: 'переписка с хозяевами', my: 'мой батуми', taste: 'мои вкусы', tasteEmpty: 'выбери, что тебе по душе', myEmpty: 'сохраняй места кружком в углу карточки', guest: 'гость', trip: 'моя поездка', haveBooking: 'у меня есть бронь', settings: 'настройки', lang: 'язык',
       langValue: 'русский', signIn: 'войти', signInHint: 'войди по коду из письма — твои поездки будут везде с тобой.',
       edit: 'изменить', name: 'имя', phone: 'телефон (необязательно)', save: 'сохранить', saving: 'сохраняем…', cancel: 'отмена',
       eName: 'напиши имя.', eNet: 'нет сети — попробуй ещё раз.', eGeneric: 'что-то пошло не так — попробуй ещё раз.',
@@ -34,7 +34,7 @@ const T = isRu
     }
   : {
       title: 'profile — rega rega', desc: 'your rega rega profile — trips and settings.',
-      h: 'profile', msgs: 'messages', msgsHint: 'your conversations with hosts', my: 'my batumi', myEmpty: 'save places with the circle on a card', guest: 'guest', trip: 'my trip', haveBooking: 'i have a booking', settings: 'settings', lang: 'language',
+      h: 'profile', msgs: 'messages', msgsHint: 'your conversations with hosts', my: 'my batumi', taste: 'my tastes', tasteEmpty: 'pick what you’re into', myEmpty: 'save places with the circle on a card', guest: 'guest', trip: 'my trip', haveBooking: 'i have a booking', settings: 'settings', lang: 'language',
       langValue: 'english', signIn: 'sign in', signInHint: 'sign in with a code from your email — your trips follow you everywhere.',
       edit: 'edit', name: 'name', phone: 'phone (optional)', save: 'save', saving: 'saving…', cancel: 'cancel',
       eName: 'please enter your name.', eNet: "you're offline — try again.", eGeneric: 'something went wrong — please try again.',
@@ -50,6 +50,7 @@ const ICONS = {
   pencil: '<path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /><path d="M13.5 6.5l4 4" />',
   pin: '<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z" />',
   chevron: '<path d="M9 6l6 6l-6 6" />',
+  heart: '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" />',
   message: '<path d="M8 9h8" /><path d="M8 13h6" /><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z" />',
 };
 const ic = (d: string, cls: string) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -78,6 +79,12 @@ const chev = `<svg class="pf-row__chevron" viewBox="0 0 24 24" fill="none" strok
       <a class="pf-city pf-my" href={`${BASE}/app/my`}>
         <span class="pf-tile pf-my__tile"><svg viewBox="-6 -6 112 112" aria-hidden="true"><path fill-rule="evenodd" d="M 50,50 m -50,0 a 50,50 0 1,1 100,0 a 50,50 0 1,1 -100,0 z M 64,64 m -12,0 a 12,12 0 1,1 24,0 a 12,12 0 1,1 -24,0 z" /></svg></span>
         <span class="pf-city__label">{T.my}<span class="pf-my__n" id="pfMyN"></span><small class="pf-my__hint" id="pfMyHint">{T.myEmpty}</small></span>
+        <Fragment set:html={chev} />
+      </a>
+      <!-- «мои вкусы»: the taste picker in edit mode (TasteScreen ?from=profile, public/app-taste.js) -->
+      <a class="pf-city pf-my pf-taste" href={`${BASE}/app/taste?from=profile`}>
+        <span class="pf-tile pf-tile--neutral" set:html={ic(ICONS.heart, 'pf-tile__icon')} />
+        <span class="pf-city__label">{T.taste}<small class="pf-my__hint" id="pfTasteHint">{T.tasteEmpty}</small></span>
         <Fragment set:html={chev} />
       </a>
     </section>
@@ -246,6 +253,14 @@ const chev = `<svg class="pf-row__chevron" viewBox="0 0 24 24" fill="none" strok
         $('pfMyHint').hidden = n > 0;
       }
       addEventListener('rr-saves', myN);
+      function tasteHint() {
+        var R = window.rrTaste; if (!R) return;
+        var L = R.likes(), ru = document.documentElement.lang === 'ru';
+        var names = L.slice(0, 3).map(function (id) { return R.LABELS[id][ru ? 'ru' : 'en']; });
+        $('pfTasteHint').textContent = L.length ? names.join(' · ') + (L.length > 3 ? ' · +' + (L.length - 3) : '') : T.tasteEmpty;
+      }
+      tasteHint();
+      if (window.rrTaste) window.rrTaste.onChange(tasteHint);
       function init() {
         var rr = window.rrAuth;
         myN();

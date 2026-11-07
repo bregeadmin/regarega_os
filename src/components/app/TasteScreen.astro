@@ -1,0 +1,326 @@
+---
+// «что тебе по душе?» — the taste picker; with ?from=profile it is «мои вкусы».
+// One component for both languages (pages app/taste.astro and ru/app/taste.astro).
+// Visual source: rega-design-panel/r5/taste (taste.html, done.html, profile.html — Якуб).
+// Shown once after the guest's FIRST sign-in (LoginScreen sends here when !rrTaste.chosen()),
+// and from the profile row «мои вкусы». Choices live in window.rrTaste (public/app-taste.js).
+// Build-time: which labels to offer (only those ≥ MIN published places carry, never the weather
+// labels), a photo per tile from a published place with that label, and the small place list
+// the «вот что мы покажем» preview is computed from on the client.
+import fs from 'node:fs';
+import path from 'node:path';
+import AppFull from '../../layouts/AppFull.astro';
+import '../../styles/app-shell.css';
+import '../../styles/app-taste.css';
+import { supabase } from '../../lib/supabase';
+import PLACE_TASTE from '../../data/placeTaste.json';
+import { thumb } from '../../lib/thumb';
+import { placePhoto } from '../../lib/placeLine';
+import { WORDMARK_SVG } from '../../lib/wordmark.js';
+
+export interface Props { lang: 'en' | 'ru' }
+const { lang } = Astro.props;
+const isRu = lang === 'ru';
+const BASE = isRu ? '/ru/georgia/batumi' : '/georgia/batumi';
+
+// labels: the single source is public/app-taste.js (window.rrTaste.LABELS) — read it, don't copy it
+const LABELS: Record<string, { ru: string; en: string }> = (() => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'public/app-taste.js'), 'utf8');
+  const w: any = {};
+  new Function('window', 'localStorage', 'addEventListener', src)(w, { getItem: () => null, setItem() {} }, () => {});
+  return w.rrTaste.LABELS;
+})();
+
+const T = isRu
+  ? {
+      title: 'что тебе по душе — rega rega', desc: 'отметь, что тебе нравится, — подберём места под тебя.',
+      h: 'что тебе<br>по <em>душе?</em>', sub: 'отметь хотя бы три — подберём места под тебя',
+      skip: 'пропустить', preview: 'вот что мы покажем', picked: 'выбрано', of: 'из 3', go: 'готово',
+      gather: 'собираем твою ленту',
+      eTitle: 'мои вкусы — rega rega', back: 'профиль', eh: 'мои <em>вкусы</em>', esub: 'по ним собирается твоя лента на главной',
+      learn: 'мы ещё учимся по тому, что ты сохраняешь', learnSub: 'в сохранённых местах чаще всего — вот это. добавить?',
+      marked: 'отмечено', reset: 'сбросить', clear: 'очистить всё', save: 'сохранить', need: 'нужно хотя бы три',
+    }
+  : {
+      title: 'what are you into — rega rega', desc: 'pick what you like — we’ll find places for you.',
+      h: 'what are you<br><em>into?</em>', sub: 'pick at least three — we’ll find places for you',
+      skip: 'skip', preview: 'here’s what we’ll show', picked: 'picked', of: 'of 3', go: 'done',
+      gather: 'putting your feed together',
+      eTitle: 'my tastes — rega rega', back: 'profile', eh: 'my <em>tastes</em>', esub: 'your home feed is built from these',
+      learn: 'we also learn from what you save', learnSub: 'this comes up most in your saved places. add it?',
+      marked: 'picked', reset: 'undo', clear: 'clear all', save: 'save', need: 'pick at least three',
+    };
+
+// --- data ---
+const { data: gp } = await supabase
+  .from('guide_places')
+  .select('slug,title,name,photos,image,rating')
+  .eq('status', 'published');
+const places = ((gp || []) as any[]).sort((a, b) => (b.rating || 0) - (a.rating || 0));
+const PT = PLACE_TASTE as Record<string, string[]>;
+const NOT_TASTES = ['inside', 'terrace']; // weather labels, not tastes
+const MIN = 4;
+
+// design order + the photo the design chose (used when that place is published and carries the label)
+const ORDER: [string, string, string | null][] = [
+  ['coffee', 'city', 'kopi-brew'], ['breakfast', 'city', 'daphna-batumi'], ['sweet', 'city', null],
+  ['georgian', 'city', 'tiflis'], ['seafood', 'city', 'elly-restaurant-gonio'], ['asian', 'city', 'japan-33'],
+  ['european', 'city', 'brasserie-1900'], ['wine', 'eve', 'garage-wines-wine-bar'], ['cocktails', 'eve', 'gimlet-bar'],
+  ['night', 'eve', '1905-bar'], ['view', 'city', 'panorama-restaurant'], ['sea', 'self', 'the-kitchen-by-rooms'],
+  ['spa', 'self', 'eforea-spa-at-hilton-batumi'], ['work', 'self', 'terminal-coworking'], ['kids', 'self', null],
+  ['budget', 'city', null], ['fancy', 'eve', 'ambassadori-restaurant'], ['quiet', 'self', 'nisha'],
+];
+const WORLD: Record<string, { c: string; t: string }> = {
+  city: { c: 'var(--eat)', t: 'var(--eat-tint)' },
+  self: { c: 'var(--well)', t: 'var(--well-tint)' },
+  eve: { c: 'var(--blue)', t: 'var(--blue-tint)' },
+};
+const count: Record<string, number> = {};
+places.forEach((p) => (PT[p.slug] || []).forEach((l) => { count[l] = (count[l] || 0) + 1; }));
+const used = new Set<string>();
+const TILES = ORDER
+  .filter(([id]) => LABELS[id] && !NOT_TASTES.includes(id) && (count[id] || 0) >= MIN)
+  .map(([id, w, pref]) => {
+    const carries = (p: any) => (PT[p.slug] || []).includes(id) && placePhoto(p) && !used.has(p.slug);
+    const p = places.find((x) => x.slug === pref && carries(x)) || places.find(carries);
+    if (p) used.add(p.slug);
+    return { id, label: LABELS[id][lang], c: WORLD[w].c, t: WORLD[w].t, ph: p ? thumb(placePhoto(p), 480) : '' };
+  });
+const SHOWN = TILES.map((x) => x.id);
+// for the preview: published places with a photo and at least one offered label, best rated first
+const PLACES = places
+  .filter((p) => placePhoto(p))
+  .map((p) => ({ n: p.title || p.name, p: thumb(placePhoto(p), 320), g: (PT[p.slug] || []).filter((l) => SHOWN.includes(l)), s: p.slug }))
+  .filter((p) => p.g.length);
+const COLOR = Object.fromEntries(TILES.map((x) => [x.id, { c: x.c, t: x.t, l: x.label }]));
+
+const SVG = (d: string, cls = '', fill = false) =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="${fill ? 0 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = {
+  check: '<path d="M5 12l5 5l10 -10" />',
+  arrow: '<path d="M5 12l14 0" /><path d="M13 18l6 -6" /><path d="M13 6l6 6" />',
+  back: '<path d="M15 6l-6 6l6 6" />',
+  heart: '<path d="M6.979 3.074a6 6 0 0 1 4.988 1.425l.037 .033l.034 -.03a6 6 0 0 1 4.733 -1.44l.246 .036a6 6 0 0 1 3.364 10.008l-.18 .185l-.048 .041l-7.45 7.379a1 1 0 0 1 -1.313 .082l-.094 -.082l-7.493 -7.422a6 6 0 0 1 3.176 -10.215z" />',
+  heartO: '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" />',
+  bookmark: '<path d="M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4z" />',
+  plus: '<path d="M12 5l0 14" /><path d="M5 12l14 0" />',
+};
+const SIGN = '<svg class="ts-logo__sign" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="#FF5E1A" d="M 50,50 m -50,0 a 50,50 0 1,1 100,0 a 50,50 0 1,1 -100,0 z M 64,64 m -12,0 a 12,12 0 1,1 24,0 a 12,12 0 1,1 -24,0 z"/></svg>';
+const ICONS = { check: SVG(IC.check), arrow: SVG(IC.arrow), heart: SVG(IC.heart, '', true), plus: SVG(IC.plus) };
+---
+<AppFull lang={lang} title={T.title} description={T.desc}>
+  <div class="ts-screen" id="tsScreen">
+    <!-- picker header -->
+    <header class="ts-top ts-in" id="tsTopPick">
+      <span class="ts-logo" aria-label="rega rega"><Fragment set:html={SIGN} /><span class="ts-logo__wm" aria-hidden="true"><Fragment set:html={WORDMARK_SVG} /></span></span>
+      <button class="ts-text" id="tsSkip" type="button">{T.skip}</button>
+    </header>
+    <!-- «мои вкусы» header -->
+    <header class="ts-top ts-top--back" id="tsTopEdit" hidden>
+      <a class="ts-back" id="tsBack" href={`${BASE}/app/profile`}><Fragment set:html={SVG(IC.back)} />{T.back}</a>
+    </header>
+
+    <section class="ts-head">
+      <h1 class="ts-title ts-in" id="tsH" style="animation-delay:.04s" set:html={T.h} />
+      <p class="ts-sub ts-in" id="tsSub" style="animation-delay:.1s">{T.sub}</p>
+    </section>
+
+    <div class="ts-learn" id="tsLearn" hidden>
+      <div class="ts-learn__l1"><Fragment set:html={SVG(IC.bookmark)} /><div>{T.learn}<small>{T.learnSub}</small></div></div>
+      <div class="ts-seen" id="tsSeen"></div>
+    </div>
+    <div class="ts-sechd" id="tsSecHd" hidden>
+      <span class="ts-kick">{T.marked} <span id="tsK">0</span></span>
+      <span><button class="ts-text" id="tsReset" type="button" hidden>{T.reset}</button><button class="ts-text" id="tsClear" type="button" hidden>{T.clear}</button></span>
+    </div>
+
+    <main class="ts-grid ts-in" id="tsGrid" style="animation-delay:.16s">
+      {TILES.map((x) => (
+        <button class={`ts-tile${x.ph ? '' : ' ts-tile--type'}`} type="button" data-id={x.id} aria-pressed="false" style={`--c:${x.c};--tint:${x.t}`}>
+          {x.ph
+            ? <Fragment><span class="ts-tile__ph"><img src={x.ph} alt="" loading="eager" decoding="async" /></span><span class="ts-tile__shade"></span></Fragment>
+            : <Fragment set:html={SVG(IC.heartO, 'ts-tile__ic')} />}
+          <span class="ts-tile__lbl">{x.label}</span>
+          <span class="ts-tile__chk" set:html={ICONS.check} />
+        </button>
+      ))}
+    </main>
+
+    <div class="ts-dock" id="tsDock">
+      <div class="ts-dock__in">
+        <div class="ts-preview" id="tsPreview"><div><div class="ts-preview__box">
+          <span class="ts-kick">{T.preview}</span>
+          <div class="ts-prow" id="tsProw"></div>
+        </div></div></div>
+        <div class="ts-meter"><span class="ts-count" id="tsCount">{T.picked} <b id="tsN">0</b> <span id="tsOf">{T.of}</span></span><span class="ts-dots" id="tsDots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <button class="ts-btn" id="tsGo" type="button" aria-disabled="true">{T.go}</button>
+      </div>
+    </div>
+
+    <div class="ts-gather" id="tsGather" aria-live="polite">
+      <Fragment set:html={SIGN} />
+      <p>{T.gather}</p>
+      <div class="ts-chips" id="tsChips"></div>
+    </div>
+  </div>
+
+  <script is:inline define:vars={{ T, BASE, PLACES, COLOR, ICONS, LANG: lang }}>
+    (function () {
+      function $(id) { return document.getElementById(id); }
+      var q = new URLSearchParams(location.search);
+      var EDIT = q.get('from') === 'profile';
+      var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var TT = window.rrTaste;
+      function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+      // same rules as nextPath() in LoginScreen / src/lib/guestCore.js
+      function nextPath() {
+        var fb = BASE + '/app/now', v = q.get('next');
+        if (!v || v[0] !== '/' || /[\u0000-\u001f\u007f\\]/.test(v)) return fb;
+        try {
+          var u = new URL(v, location.origin);
+          if (u.origin !== location.origin) return fb;
+          var out = u.pathname + u.search + u.hash;
+          return out[0] === '/' && out[1] !== '/' ? out : fb;
+        } catch (e) { return fb; }
+      }
+      var grid = $('tsGrid'), tiles = [].slice.call(grid.querySelectorAll('.ts-tile'));
+      var start = TT ? TT.likes().filter(function (id) { return COLOR[id]; }) : [];
+      var hidden = TT ? TT.likes().filter(function (id) { return !COLOR[id]; }) : []; // chosen earlier, not offered now: keep
+      var sel = EDIT ? start.slice() : [];
+      function paintTiles() {
+        tiles.forEach(function (t) { var on = sel.indexOf(t.dataset.id) >= 0; t.classList.toggle('is-on', on); t.setAttribute('aria-pressed', on); });
+      }
+
+      // --- preview: places matching the picks, by number of matches; reason = latest matching pick; varied reasons ---
+      function pick(n) {
+        var out = [];
+        PLACES.forEach(function (p, i) {
+          var hit = sel.filter(function (s) { return p.g.indexOf(s) >= 0; });
+          if (hit.length) out.push({ p: p, score: hit.length * 10 - i * 0.01, why: hit[hit.length - 1] });
+        });
+        out.sort(function (a, b) { return b.score - a.score; });
+        var seen = {}, res = [];
+        out.forEach(function (o) { if (res.length < n && !seen[o.why]) { seen[o.why] = 1; res.push(o); } });
+        out.forEach(function (o) { if (res.length < n && res.indexOf(o) < 0) res.push(o); });
+        return res;
+      }
+      function pcard(o) {
+        var x = COLOR[o.why];
+        return '<div class="ts-pcard" style="--c:' + x.c + '"><div class="ts-pcard__pp"><img src="' + esc(o.p.p) + '" alt=""></div><b>' + esc(o.p.n) + '</b><span class="ts-why">' + ICONS.heart + '<span>' + esc(x.l) + '</span></span></div>';
+      }
+      var prev = $('tsPreview'), prow = $('tsProw'), shown = '';
+      function renderPreview() {
+        var list = pick(3), key = list.map(function (o) { return o.p.s + o.why; }).join('|');
+        if (key === shown) return; shown = key;
+        var old = [].slice.call(prow.children);
+        if (!old.length || !prev.classList.contains('is-open') || RM) { prow.innerHTML = list.map(pcard).join(''); return; }
+        old.forEach(function (c) { c.classList.add('is-out'); });
+        setTimeout(function () {
+          prow.innerHTML = list.map(pcard).join('');
+          var cs = [].slice.call(prow.children);
+          cs.forEach(function (c) { c.classList.add('is-out'); });
+          requestAnimationFrame(function () { requestAnimationFrame(function () { cs.forEach(function (c, i) { c.style.transitionDelay = i * 40 + 'ms'; c.classList.remove('is-out'); }); }); });
+        }, 180);
+      }
+
+      // --- picker mode ---
+      function update(first) {
+        var k = sel.length, n = $('tsN');
+        if (n.textContent !== String(k)) { n.textContent = k; if (!first) { n.classList.remove('is-swap'); void n.offsetWidth; n.classList.add('is-swap'); } }
+        var ready = k >= 3;
+        $('tsOf').hidden = ready;
+        [].forEach.call($('tsDots').children, function (d, i) { d.classList.toggle('is-on', i < k); });
+        var go = $('tsGo');
+        go.classList.toggle('is-ready', ready); go.setAttribute('aria-disabled', String(!ready));
+        go.innerHTML = esc(T.go) + (ready ? ICONS.arrow : '');
+        if (ready) { renderPreview(); prev.classList.add('is-open'); } else prev.classList.remove('is-open');
+        $('tsScreen').classList.toggle('is-ready', ready);
+      }
+      // «собираем твою ленту»: ≤ 1.5 s, tap to skip
+      function gather(ids, then) {
+        var g = $('tsGather'), done = false;
+        function fin() { if (done) return; done = true; then(); }
+        $('tsChips').innerHTML = ids.map(function (id) { var x = COLOR[id]; return x ? '<span class="ts-chip" style="--c:' + x.c + ';--tint:' + x.t + '"><i></i>' + esc(x.l) + '</span>' : ''; }).join('');
+        g.addEventListener('click', fin);
+        g.classList.add('is-on');
+        var cs = [].slice.call(g.querySelectorAll('.ts-chip'));
+        if (RM) { cs.forEach(function (c) { c.classList.add('is-on'); }); setTimeout(fin, 700); return; }
+        cs.forEach(function (c, i) { setTimeout(function () { c.classList.add('is-on'); }, 200 + i * 80); });
+        setTimeout(fin, Math.min(1500, 650 + cs.length * 80 + 300));
+      }
+
+      // --- «мои вкусы» mode ---
+      function changed() { return sel.length !== start.length || sel.some(function (s) { return start.indexOf(s) < 0; }); }
+      function updateEdit() {
+        $('tsK').textContent = sel.length;
+        var ch = changed(), ok = sel.length >= 3 || sel.length === 0;
+        $('tsDock').classList.toggle('is-show', ch);
+        $('tsReset').hidden = !ch;
+        $('tsClear').hidden = ch || !sel.length;
+        [].forEach.call($('tsSeen').children, function (g) {
+          var on = sel.indexOf(g.dataset.id) >= 0;
+          g.classList.toggle('is-added', on);
+          g.firstElementChild.outerHTML = on ? ICONS.check : ICONS.plus;
+        });
+        var b = $('tsGo');
+        b.classList.toggle('is-ready', ok); b.setAttribute('aria-disabled', String(!ok));
+        b.textContent = ok ? T.save : T.need;
+      }
+      // what the guest's saved places say most often — not chosen yet, ≥ 2 places
+      function suggestions() {
+        var S = window.rrSaves; if (!S) return [];
+        var bySlug = {}; PLACES.forEach(function (p) { bySlug[p.s] = p; });
+        var c = {};
+        S.list('batumi').forEach(function (x) { if (x.k !== 'place' || !bySlug[x.s]) return; bySlug[x.s].g.forEach(function (l) { c[l] = (c[l] || 0) + 1; }); });
+        return Object.keys(c).filter(function (l) { return c[l] >= 2 && start.indexOf(l) < 0; })
+          .sort(function (a, b) { return c[b] - c[a]; }).slice(0, 3).map(function (l) { return [l, c[l]]; });
+      }
+
+      function toggle(id) {
+        var i = sel.indexOf(id);
+        if (i < 0) sel.push(id); else sel.splice(i, 1);
+        paintTiles();
+        EDIT ? updateEdit() : update();
+      }
+      grid.addEventListener('click', function (e) { var t = e.target.closest('.ts-tile'); if (t) toggle(t.dataset.id); });
+
+      if (!EDIT) {
+        $('tsSkip').addEventListener('click', function () { if (TT) TT.set([]); location.replace(nextPath()); });
+        $('tsGo').addEventListener('click', function () {
+          if (sel.length < 3) return;
+          if (TT) TT.set(sel.concat(hidden));
+          gather(sel, function () { location.replace(nextPath()); });
+        });
+        paintTiles(); update(true);
+        return;
+      }
+
+      // edit mode setup
+      document.title = T.eTitle;
+      $('tsTopPick').hidden = true; $('tsTopEdit').hidden = false;
+      $('tsH').innerHTML = T.eh; $('tsSub').textContent = T.esub;
+      $('tsSecHd').hidden = false;
+      $('tsDock').classList.add('ts-dock--edit');
+      $('tsScreen').classList.add('is-ready');
+      [].forEach.call(document.querySelectorAll('.ts-in'), function (el) { el.classList.remove('ts-in'); });
+      function paintSeen() {
+        var sg = suggestions();
+        $('tsLearn').hidden = !sg.length;
+        $('tsSeen').innerHTML = sg.map(function (s) { var x = COLOR[s[0]]; return '<button class="ts-ghost" type="button" data-id="' + s[0] + '">' + ICONS.plus + esc(x.l) + '<em>×' + s[1] + '</em></button>'; }).join('');
+      }
+      function seenAgain() { paintSeen(); updateEdit(); }
+      paintSeen(); addEventListener('rr-saves', seenAgain);
+      // app-saves.js loads deferred → window.rrSaves exists only after this inline script
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', seenAgain, { once: true });
+      $('tsSeen').addEventListener('click', function (e) { var g = e.target.closest('.ts-ghost'); if (g) toggle(g.dataset.id); });
+      $('tsReset').addEventListener('click', function () { sel = start.slice(); paintTiles(); updateEdit(); });
+      $('tsClear').addEventListener('click', function () { sel = []; paintTiles(); updateEdit(); });
+      $('tsGo').addEventListener('click', function () {
+        if (!(sel.length >= 3 || sel.length === 0)) return;
+        if (TT) TT.set(sel.length ? sel.concat(hidden) : []);
+        location.replace(BASE + '/app/profile');
+      });
+      paintTiles(); updateEdit();
+    })();
+  </script>
+</AppFull>

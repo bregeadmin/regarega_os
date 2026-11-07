@@ -322,3 +322,7 @@
 .pf-my__hint{ display:block; margin-top:2px; font-size:13px; font-weight:500; letter-spacing:-.01em; color:var(--ink-2); }
 .pf-my__hint[hidden]{ display:none; }
 .pf-msg__n{ color:var(--home-deep); }
+
+/* ---------- «мои вкусы» row (under «мой батуми») ---------- */
+.pf-taste{ margin-top:10px; }
+.pf-taste .pf-my__hint{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

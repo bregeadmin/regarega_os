@@ -139,7 +139,20 @@ const T = isRu
         if (kind === 'send' && /invalid|email/.test(m)) return T.eBadEmail;
         return T.eGeneric;
       }
-      function go() { location.replace(nextPath()); }
+      // first sign-in → «что тебе по душе?» once (app/taste continues to ?next=). Skipped when the
+      // guest already chose on this phone, when the account already has tastes (new phone), and for
+      // time-sensitive deep links (a trip by token, a chat).
+      function go() {
+        var next = nextPath(), TT = window.rrTaste, rr = window.rrAuth;
+        function out() { location.replace(next); }
+        if (!TT || TT.chosen() || /\/app\/(trip|chat)\b/.test(next)) return out();
+        function picker() { location.replace(BASE + '/app/taste?next=' + encodeURIComponent(next)); }
+        if (!rr || !rr.taste) return picker();
+        rr.taste.get().then(function (r) {
+          var likes = r && r.ok && r.data && Array.isArray(r.data.likes) ? r.data.likes : [];
+          if (likes.length) { TT.set(likes); out(); } else picker();
+        }).catch(picker);
+      }
 
       var email = '', timer = null;
       function startTimer() {
