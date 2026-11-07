@@ -135,18 +135,22 @@
   "minimalist-kaczynski": [
     "coffee",
     "breakfast",
-    "quiet"
+    "quiet",
+    "terrace"
   ],
   "moonrise": [
     "coffee",
     "breakfast",
     "sweet",
     "work",
-    "quiet"
+    "quiet",
+    "terrace"
   ],
   "nisha": [
     "breakfast",
-    "cocktails"
+    "cocktails",
+    "view",
+    "terrace"
   ],
   "nord-coffee-old-town": [
     "coffee",
@@ -158,7 +162,6 @@
     "coffee",
     "breakfast",
     "european",
-    "wine",
     "work"
   ],
   "nova-coffee": [
@@ -183,12 +186,14 @@
     "sweet",
     "european",
     "wine",
-    "cocktails"
+    "cocktails",
+    "terrace"
   ],
   "pure-coffee": [
     "coffee",
     "breakfast",
-    "work"
+    "work",
+    "terrace"
   ],
   "qube-bar": [
     "cocktails",
@@ -201,7 +206,8 @@
   ],
   "ravi-neobistro": [
     "coffee",
-    "breakfast"
+    "breakfast",
+    "terrace"
   ],
   "rhino-coffee": [
     "coffee",
@@ -230,7 +236,8 @@
   ],
   "urban-coffee": [
     "coffee",
-    "breakfast"
+    "breakfast",
+    "terrace"
   ],
   "yandex-go-taxi": []
 }
