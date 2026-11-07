@@ -29,7 +29,7 @@ const T = isRu
       eName: 'напиши имя.', eNet: 'нет сети — попробуй ещё раз.', eGeneric: 'что-то пошло не так — попробуй ещё раз.',
       trips: 'мои поездки', pending: 'ждёт подтверждения', noTrips: 'здесь появятся поездки — добавь ссылку на бронь от хозяина или отправь заявку',
       eTrips: 'не получилось загрузить поездки.', eOperator: 'этот аккаунт — аккаунт оператора, удалить его можно только в rega os',
-      retry: 'повторить', signOut: 'выйти', del: 'удалить аккаунт', delSure: 'точно удалить? нажми ещё раз', deleting: 'удаляем…',
+      retry: 'повторить', signOut: 'выйти', photo: 'фото профиля — нажми, чтобы поменять', photoFail: 'не получилось загрузить фото, попробуй ещё раз', photoWait: 'загружаем фото…', del: 'удалить аккаунт', delSure: 'точно удалить? нажми ещё раз', deleting: 'удаляем…',
       months: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
     }
   : {
@@ -40,7 +40,7 @@ const T = isRu
       eName: 'please enter your name.', eNet: "you're offline — try again.", eGeneric: 'something went wrong — please try again.',
       trips: 'my trips', pending: 'awaiting confirmation', noTrips: "your trips show up here — add your host's booking link or send a request",
       eTrips: "couldn't load your trips.", eOperator: 'this is an operator account — it can only be removed in rega os',
-      retry: 'try again', signOut: 'sign out', del: 'delete account', delSure: 'really delete? tap again', deleting: 'deleting…',
+      retry: 'try again', signOut: 'sign out', photo: 'profile photo — tap to change', photoFail: 'couldn’t upload the photo, try again', photoWait: 'uploading the photo…', del: 'delete account', delSure: 'really delete? tap again', deleting: 'deleting…',
       months: ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'],
     };
 
@@ -63,9 +63,11 @@ const chev = `<svg class="pf-row__chevron" viewBox="0 0 24 24" fill="none" strok
 
     <section class="pf-hero">
       <div class="pf-hero__top">
-        <span class="pf-avatar" aria-hidden="true">
-          <span class="pf-avatar__hole"></span>
-        </span>
+        <button class="pf-avatar" id="pfAvatar" type="button" disabled aria-label={T.photo}>
+          <img class="pf-avatar__img" id="pfAvatarImg" alt="" hidden />
+          <svg class="pf-avatar__cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden id="pfAvatarCam"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /><path d="M9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /></svg>
+        </button>
+        <input class="sr-only" id="pfAvatarIn" type="file" accept="image/*" tabindex="-1" aria-hidden="true" />
         <button class="pf-edit" id="pfEdit" type="button" hidden><Fragment set:html={ic(ICONS.pencil, 'pf-edit__icon')} />{T.edit}</button>
       </div>
       <p class="rr-kick pf-kick" aria-hidden="true">{T.h}</p>
@@ -187,7 +189,43 @@ const chev = `<svg class="pf-row__chevron" viewBox="0 0 24 24" fill="none" strok
         $('pfName').textContent = p.name || T.guest;
         $('pfEmail').textContent = p.email || ''; $('pfEmail').hidden = !p.email;
         $('pfPhone').textContent = p.phone || ''; $('pfPhone').hidden = !p.phone;
+        var url = p.avatar && window.rrAuth && window.rrAuth.avatar ? window.rrAuth.avatar.url(p.avatar) : '';
+        $('pfAvatarImg').hidden = !url; if (url) $('pfAvatarImg').src = url;
+        $('pfAvatarCam').toggleAttribute('hidden', !!url); // an <svg> has no .hidden property
+        $('pfAvatar').disabled = false;
       }
+      // photo: pick → square-crop to 512px JPEG on the phone → upload to the guest's own folder
+      function shrink(file) {
+        return new Promise(function (ok, bad) {
+          var img = new Image(), u = URL.createObjectURL(file);
+          img.onload = function () {
+            var n = Math.min(img.naturalWidth, img.naturalHeight), size = Math.min(512, n);
+            var c = document.createElement('canvas'); c.width = c.height = size;
+            c.getContext('2d').drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, size, size);
+            URL.revokeObjectURL(u);
+            c.toBlob(function (b) { b ? ok(b) : bad(); }, 'image/jpeg', 0.86);
+          };
+          img.onerror = function () { URL.revokeObjectURL(u); bad(); };
+          img.src = u;
+        });
+      }
+      $('pfAvatar').addEventListener('click', function () { $('pfAvatarIn').click(); });
+      $('pfAvatarIn').addEventListener('change', function () {
+        var f = this.files && this.files[0]; this.value = '';
+        if (!f || !window.rrAuth || !window.rrAuth.avatar) return;
+        var av = $('pfAvatar'); av.classList.add('is-busy'); av.setAttribute('aria-busy', 'true'); err('');
+        shrink(f).then(function (blob) {
+          var prev = URL.createObjectURL(blob);
+          $('pfAvatarImg').src = prev; $('pfAvatarImg').hidden = false; $('pfAvatarCam').setAttribute('hidden', '');
+          return window.rrAuth.avatar.upload(blob).then(function (r) {
+            if (!r.ok) throw new Error('upload');
+            if (profile) profile.avatar = r.path;
+          });
+        }).catch(function () {
+          err(T.photoFail);
+          paint(profile || {});
+        }).then(function () { av.classList.remove('is-busy'); av.removeAttribute('aria-busy'); });
+      });
       function signedOut() {
         $('pfOut').hidden = false;
       }

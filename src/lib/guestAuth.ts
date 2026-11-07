@@ -89,6 +89,23 @@ const rrAuth = {
     set(k: string, s: string, c: string, on: boolean) { return rrAuth.saves.call('set_save', { p_kind: k, p_slug: s, p_city: c, p_on: on }); },
     merge(items: unknown[]) { return rrAuth.saves.call('merge_saves', { p_items: items }); },
   },
+  // Фото гостя (migration 093): bucket guest-avatars, own folder '<uid>/'. Returns { ok, path } |
+  // { ok:false, missing } — missing = the bucket/RPC isn't in the database yet.
+  avatar: {
+    url(path: string) { return path ? sb.storage.from('guest-avatars').getPublicUrl(path).data.publicUrl : ''; },
+    async upload(blob: Blob): Promise<{ ok: boolean; path?: string; missing?: boolean }> {
+      try {
+        const s = (await sb.auth.getSession()).data.session;
+        if (!s) return { ok: false };
+        const path = `${s.user.id}/avatar-${Date.now()}.jpg`;
+        const up = await sb.storage.from('guest-avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error) return { ok: false, missing: /bucket not found/i.test(up.error.message || '') };
+        const r = await rrAuth.saves.call('set_guest_avatar', { p_path: path });
+        if (!r.ok) return { ok: false, missing: r.missing };
+        return { ok: true, path };
+      } catch { return { ok: false }; }
+    },
+  },
   // «мои вкусы» (migration 092): what the guest picked on «что тебе по душе?». Same contract.
   taste: {
     get() { return rrAuth.saves.call('my_taste'); },

@@ -22,21 +22,26 @@
 .pf-hero{ padding:10px 4px 22px; }
 .pf-hero__top{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .pf-avatar{
+  /* the brand mark 1:1 — a circle with the hole at 64,64 r12 (as the logo / favicon), cut by a mask */
   position:relative;
-  width:64px; height:64px;
-  flex:none;
-  border-radius:50%;
-  overflow:hidden;
-  display:block;
+  width:72px; height:72px;
+  flex:none; padding:0; border:0;
+  display:grid; place-items:center;
   background:#a56b3f; /* same warm avatar as the tab bar (tabbar.css .tabbar__avatar) */
+  color:rgba(255,255,255,.9);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill-rule='evenodd' d='M50 0a50 50 0 1 1 0 100a50 50 0 1 1 0-100zM64 52a12 12 0 1 0 0 24a12 12 0 1 0 0-24z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill-rule='evenodd' d='M50 0a50 50 0 1 1 0 100a50 50 0 1 1 0-100zM64 52a12 12 0 1 0 0 24a12 12 0 1 0 0-24z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  cursor:pointer; -webkit-tap-highlight-color:transparent;
+  transition:transform .18s var(--ease-out), opacity .2s var(--ease-out);
 }
-.pf-avatar__hole{
-  position:absolute;
-  right:2px; bottom:2px;
-  width:20px; height:20px;
-  border-radius:50%;
-  background:var(--bg);
-}
+.pf-avatar:disabled{ cursor:default; }
+.pf-avatar:not(:disabled):active{ transform:scale(.95); }
+.pf-avatar.is-busy{ opacity:.55; }
+.pf-avatar__img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.pf-avatar__img[hidden], .pf-avatar__cam[hidden]{ display:none; }
+/* the camera sits off the hole, in the solid part of the disc */
+.pf-avatar__cam{ width:22px; height:22px; margin:-10px 0 0 -10px; }
+@media (prefers-reduced-motion: reduce){ .pf-avatar{ transition:none; } }
 .pf-kick{ margin:20px 0 10px; }
 .pf-name{
   font-size:clamp(36px, 11vw, 46px);
